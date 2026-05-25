@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Laptop Energy Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<style>
+:root {
+  --bg: #e0f0f8;
+  --card-bg: rgba(255,255,255,0.7);
+  --card-blur: 14px;
+  --accent: #00d8ff;
+  --accent2: #4c00ff;
+  --muted: #555;
+  --on: #00c853;
+  --off: #ff3d00;
+  --btn-bg: rgba(255,255,255,0.3);
+  --btn-hover: rgba(255,255,255,0.5);
+}
+
+* { box-sizing: border-box; font-family: 'Inter', sans-serif; margin:0; padding:0;}
+body { background: linear-gradient(135deg,#d0e7f9,#f5f9fd); color: #111; min-height:100vh; }
+.app { display:grid; grid-template-columns: 1fr; gap:20px; padding:20px; }
+
+header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; padding:16px 24px; backdrop-filter: blur(var(--card-blur)); background: var(--card-bg); border-radius:20px; box-shadow:0 8px 20px rgba(0,0,0,0.05);}
+header h1 { font-size:22px; font-weight:700; background: linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent;}
+header .top-controls { display:flex; gap:12px; flex-wrap:wrap; }
+header .top-controls a, header .top-controls button { background: var(--btn-bg); border:0; border-radius:12px; padding:10px 14px; cursor:pointer; font-weight:600; display:flex; align-items:center; gap:6px; transition:0.3s; color: #111; }
+header .top-controls a:hover, header .top-controls button:hover { background: var(--btn-hover); }
+
+main { display:grid; grid-template-columns: 280px 1fr; gap:20px; }
+
+.card { background: var(--card-bg); backdrop-filter: blur(var(--card-blur)); border-radius:20px; padding:20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); display:flex; flex-direction:column; justify-content:space-between; }
+.card h2 { font-size:16px; font-weight:600; color: var(--muted); margin-bottom:10px; }
+.card .value { font-size:28px; font-weight:700; color: #111; margin-bottom:4px; }
+.small-cards { display:flex; gap:16px; justify-content:space-between; margin-bottom:20px; }
+.small-card { flex:1; padding:14px; border-radius:20px; background: var(--card-bg); backdrop-filter: blur(var(--card-blur)); display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 6px 20px rgba(0,0,0,0.05);}
+.small-card h3 { font-size:14px; font-weight:600; color: var(--muted); margin-bottom:6px; }
+.small-card .value { font-size:20px; font-weight:700; }
+
+.control-card { border-radius:50%; width:220px; height:220px; display:flex; flex-direction:column; align-items:center; justify-content:center; background: var(--card-bg); backdrop-filter: blur(var(--card-blur)); box-shadow:0 10px 30px rgba(0,0,0,0.08); text-align:center; padding:20px; margin-bottom:16px;}
+.control-card h2 { font-size:16px; margin-bottom:16px; }
+.control-card button { width:90px; height:90px; border-radius:50%; border:0; font-weight:600; font-size:16px; margin:8px; cursor:pointer; transition:0.3s; color:#fff;}
+.control-card .on { background: var(--on);}
+.control-card .off { background: var(--off); }
+
+.info-box { background: var(--card-bg); backdrop-filter: blur(var(--card-blur)); border-radius:20px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,0.08); margin-bottom:16px;}
+.info-box h3 { font-size:14px; font-weight:600; color: var(--muted); margin-bottom:10px; }
+.info-box .mutebox { font-size:13px; color: var(--555); margin-bottom:6px; }
+
+.chart-card { background: var(--card-bg); backdrop-filter: blur(var(--card-blur)); border-radius:20px; padding:20px; box-shadow:0 10px 30px rgba(0,0,0,0.05); grid-column: span 1; }
+.chart-card canvas { width:100% !important; height:250px !important; border-radius:20px; }
+
+.modal { position:fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.25); display:none; align-items:center; justify-content:center; z-index:1000; }
+.modal-inner { background: var(--card-bg); backdrop-filter: blur(12px); padding:20px; border-radius:20px; max-height:80%; overflow:auto; width:90%; max-width:800px; box-shadow:0 10px 30px rgba(0,0,0,0.1);}
+.close-btn { float:right; border:0; background:transparent; font-size:18px; cursor:pointer; color:#555; }
+
+@media (max-width:900px){ main { grid-template-columns: 1fr; } .control-card { margin:0 auto; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Laptop Energy Dashboard</h1>
+    <div class="top-controls">
+      <a href="/download"><i class="fa-solid fa-download"></i> CSV</a>
+      <button onclick="openHistory()"><i class="fa-solid fa-clock-rotate-left"></i> History</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Left Circle Control -->
+    <div>
+      <div class="control-card">
+        <h2>Laptop Power</h2>
+        <button class="on" id="onBtn"><i class="fa-solid fa-power-off"></i></button>
+        <button class="off" id="offBtn"><i class="fa-solid fa-power-off"></i></button>
+      </div>
+
+      <!-- Box for Status, Runtime, Today -->
+      <div class="info-box">
+        <h3>Status & Energy</h3>
+        <div class="mutebox">Status: <strong id="powerState">--</strong></div>
+        <div class="mutebox">Runtime: <span id="dailyRun">0h 0m</span></div>
+        <div class="mutebox">Today Energy: <span id="todaykWh">0.00 kWh</span></div>
+      </div>
+
+      <!-- Box for Device Info -->
+      <div class="info-box">
+        <h3>Device Info</h3>
+        <div class="mutebox">Device ID: <strong id="deviceId">{{ device_id }}</strong></div>
+        <div class="mutebox">Model: Tuya 16A Smart Plug</div>
+        <div class="mutebox">Last Seen: <strong id="lastSeen">--</strong></div>
+      </div>
+    </div>
+
+    <!-- Right Small Metrics + Chart -->
+    <div>
+      <div class="small-cards">
+        <div class="small-card">
+          <h3>Power</h3>
+          <div class="value" id="powerVal">0 W</div>
+        </div>
+        <div class="small-card">
+          <h3>Voltage</h3>
+          <div class="value" id="voltVal">0 V</div>
+        </div>
+        <div class="small-card">
+          <h3>Current</h3>
+          <div class="value" id="currVal">0 mA</div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <h2>Today's Energy Chart</h2>
+        <canvas id="historyChart"></canvas>
+        <div class="mutebox" style="margin-top:8px;">Last update: <span id="lastUpdate">--:--</span></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- History Modal -->
+<div id="historyModal" class="modal">
+  <div class="modal-inner">
+    <button class="close-btn" onclick="closeHistory()">✕</button>
+    <h3>Last 3 Days History</h3>
+    <div id="historyContent"></div>
+  </div>
+</div>
+
+<script>
+// Chart setup
+let chart;
+const ctx = document.getElementById('historyChart').getContext('2d');
+chart = new Chart(ctx, {
+    type: 'line',
+    data: { 
+        labels: [], 
+        datasets: [{ 
+            label: 'Power (W)', 
+            data: [], 
+            fill: true, 
+            tension: 0.35, 
+            backgroundColor: 'rgba(0,216,255,0.2)', 
+            borderColor: '#00d8ff', 
+            pointRadius: 2 
+        }] 
+    },
+    options: { 
+        plugins:{legend:{display:false}}, 
+        scales:{
+            x:{
+                display:false, // completely hide X-axis including labels and line
+                grid:{ drawTicks:false, drawBorder:false } // hide grid ticks and border
+            }, 
+            y:{beginAtZero:true}
+        }, 
+        elements:{line:{borderWidth:2}} 
+    }
+});
+
+// Update live values every 15 sec
+async function updateValues(){
+    try{
+        const res = await fetch('/api/live');
+        const data = await res.json();
+        const isOn = data.switch || false;
+        const power = data.power || 0;
+        const voltage = data.voltage || 0;
+        const current_mA = data.current_mA || 0;
+
+        document.getElementById('powerVal').textContent = isOn ? `${power.toFixed(1)} W` : '0 W';
+        document.getElementById('voltVal').textContent = isOn ? `${voltage.toFixed(1)} V` : '0 V';
+        document.getElementById('currVal').textContent = isOn ? `${current_mA} mA` : '0 mA';
+        document.getElementById('powerState').textContent = isOn ? 'ON' : 'OFF';
+        document.getElementById('lastSeen').textContent = new Date().toLocaleString('en-US', {timeZone:'Asia/Dhaka'});
+        document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('en-US', {timeZone:'Asia/Dhaka'});
+
+        const summaryRes = await fetch('/api/summary');
+        const summary = await summaryRes.json();
+        document.getElementById('todaykWh').textContent = (summary.today_energy_kwh||0).toFixed(2)+' kWh';
+        const h = Math.floor((summary.daily_runtime_seconds||0)/3600);
+        const m = Math.floor(((summary.daily_runtime_seconds||0)%3600)/60);
+        document.getElementById('dailyRun').textContent = `${h}h ${m}m`;
+
+        loadChartToday();
+    } catch(e){ console.error('Update error', e); }
+}
+
+// Load chart for today
+async function loadChartToday(){
+    const today = new Date().toISOString().split('T')[0];
+    try{
+        const res = await fetch(`/api/history?date=${today}`);
+        const data = await res.json();
+        if(Array.isArray(data) && data.length>0){
+            chart.data.labels = data.map(r => new Date(r.dt).toLocaleTimeString('en-US',{timeZone:'Asia/Dhaka'}));
+            chart.data.datasets[0].data = data.map(r => Number(r.power));
+            chart.update();
+        }else{
+            chart.data.labels=[]; chart.data.datasets[0].data=[]; chart.update();
+        }
+    } catch(e){ console.error('Chart load error', e); }
+}
+
+// Toggle device power
+async function toggleDevice(turnOn){
+    try{
+        const res = await fetch('/switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:turnOn})});
+        const data = await res.json();
+        if(data.success) updateValues();
+        else alert('Failed: '+(data.error||'unknown'));
+    }catch(e){ console.error('Toggle failed', e); }
+}
+
+document.getElementById('onBtn').addEventListener('click',()=>toggleDevice(true));
+document.getElementById('offBtn').addEventListener('click',()=>toggleDevice(false));
+setInterval(updateValues,15000);
+document.addEventListener('DOMContentLoaded',updateValues);
+
+// History modal
+function openHistory(){ document.getElementById('historyModal').style.display='flex'; loadLast3Days(); }
+function closeHistory(){ document.getElementById('historyModal').style.display='none'; document.getElementById('historyContent').innerHTML=''; }
+function formatDate(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+async function loadLast3Days(){
+  const container = document.getElementById('historyContent');
+  container.innerHTML='<p class="mutebox">Loading...</p>';
+  const today=new Date();
+  const dates=[0,1,2].map(o=>{let d=new Date(today);d.setDate(today.getDate()-o);return formatDate(d);});
+
+  container.innerHTML='';
+  for(const date of dates){
+    const h=document.createElement('div');
+    h.innerHTML=`<h4 style="margin:8px 0">${date}</h4><div id="tbl-${date}"><p class="mutebox">Fetching...</p></div>`;
+    container.appendChild(h);
+
+    try{
+      const res=await fetch(`/api/history?date=${date}`);
+      const rows=await res.json();
+      const holder=document.getElementById(`tbl-${date}`);
+      if(!Array.isArray(rows)||rows.length===0){ holder.innerHTML='<p class="mutebox">No data for this date.</p>'; continue; }
+      const table=document.createElement('table'); table.className='table';
+      const thead=document.createElement('thead');
+      thead.innerHTML='<tr><th>Date-Time</th><th>Voltage (V)</th><th>Current (mA)</th><th>Power (W)</th></tr>'; table.appendChild(thead);
+      const tbody=document.createElement('tbody');
+      rows.forEach(r=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>${r.dt}</td><td>${Number(r.voltage).toFixed(1)}</td><td>${r.current_mA}</td><td>${Number(r.power).toFixed(2)}</td>`; tbody.appendChild(tr); });
+      table.appendChild(tbody);
+      holder.innerHTML=''; holder.appendChild(table);
+    }catch(err){ const holder=document.getElementById(`tbl-${date}`); holder.innerHTML=`<p class="mutebox">Error: ${err.message||err}</p>`; }
+  }
+}
+</script>
+</body>
+</html>
